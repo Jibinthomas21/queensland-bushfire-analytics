@@ -1,0 +1,23 @@
+# Raw data: about 300 MB, see "Run it yourself" in the README
+data/raw/*
+!data/raw/.gitkeep
+
+# Spark event logs
+events/*
+!events/.gitkeep
+
+# Python and Jupyter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Environment and editor files
+.env
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local assistant notes
+CLAUDE.md
+.claude/

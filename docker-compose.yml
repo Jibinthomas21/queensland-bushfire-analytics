@@ -1,0 +1,138 @@
+# Queensland bushfire analytics stack:
+#   HDFS  : 1 NameNode + 3 DataNodes          (image built from docker/hadoop)
+#   Spark : 1 master + 2 workers + JupyterLab (image built from docker/spark)
+# Start: docker compose up -d --build    Stop: docker compose down (HDFS data is kept)
+
+networks:
+  spark-net:
+    driver: bridge
+
+# Named volumes that keep HDFS data across restarts
+volumes:
+  hadoop_namenode:
+  hadoop_datanode1:
+  hadoop_datanode2:
+  hadoop_datanode3:
+
+# Shared settings for the HDFS containers
+x-hadoop: &hadoop
+  build:
+    context: ./docker/hadoop               # folder with the Dockerfile
+    args:
+      HADOOP_VERSION: "3.3.6"              # build argument
+  image: bushfire/hadoop:3.3.6             # tag of the built image
+  restart: always
+  networks:
+    - "spark-net"
+
+# Shared settings for the Spark and Jupyter containers
+x-spark: &spark
+  build:
+    context: ./docker/spark
+    args:
+      SPARK_VERSION: "3.5.9"
+  image: bushfire/spark:3.5.9
+  networks:
+    - "spark-net"
+
+services:
+
+  # ---------------------------------------------------------------- HDFS
+  namenode:
+    <<: *hadoop
+    container_name: namenode
+    # Format HDFS only on the first start (empty volume), then run the NameNode
+    #   -nonInteractive : no prompt   -clusterId : fixed cluster id
+    command: ["bash", "-c", "[ -d /hadoop/dfs/name/current ] || hdfs namenode -format -nonInteractive -clusterId bushfire; exec hdfs namenode"]
+    ports:
+      - "9870:9870"                        # HDFS web UI
+    volumes:
+      - hadoop_namenode:/hadoop/dfs/name   # NameNode metadata
+      - ./data:/data:ro                    # raw data folder (read-only)
+
+  datanode1:
+    <<: *hadoop
+    container_name: datanode1
+    command: hdfs datanode                 # run a DataNode
+    depends_on:
+      namenode:
+        condition: service_healthy         # start after the NameNode is healthy
+    volumes:
+      - hadoop_datanode1:/hadoop/dfs/data  # DataNode blocks
+
+  datanode2:
+    <<: *hadoop
+    container_name: datanode2
+    command: hdfs datanode
+    depends_on:
+      namenode:
+        condition: service_healthy
+    volumes:
+      - hadoop_datanode2:/hadoop/dfs/data
+
+  datanode3:
+    <<: *hadoop
+    container_name: datanode3
+    command: hdfs datanode
+    depends_on:
+      namenode:
+        condition: service_healthy
+    volumes:
+      - hadoop_datanode3:/hadoop/dfs/data
+
+  # --------------------------------------------------------------- Spark
+  spark-master:
+    <<: *spark
+    container_name: bushfire-spark-master
+    # Run the standalone master
+    #   --host : address used by workers and the driver   --port : RPC port   --webui-port : UI port
+    command: spark-class org.apache.spark.deploy.master.Master --host spark-master --port 7077 --webui-port 8080
+    ports:
+      - "8080:8080"                        # Spark master UI
+      - "7077:7077"                        # Spark master RPC
+
+  spark-worker-1:
+    <<: *spark
+    container_name: bushfire-worker-1
+    depends_on:
+      spark-master:
+        condition: service_healthy         # start after the master is healthy
+    # Run a worker connected to the master
+    #   --cores / --memory : resources offered to executors   --webui-port : UI port
+    command: spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077 --cores 2 --memory 4g --webui-port 8081
+    ports:
+      - "8081:8081"                        # worker 1 UI
+
+  spark-worker-2:
+    <<: *spark
+    container_name: bushfire-worker-2
+    depends_on:
+      spark-master:
+        condition: service_healthy
+    command: spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077 --cores 2 --memory 4g --webui-port 8081
+    ports:
+      - "8082:8081"                        # worker 2 UI
+
+  # ------------------------------------------------------------- Jupyter
+  jupyter-notebook:
+    <<: *spark
+    container_name: bushfire-jupyter
+    depends_on:
+      spark-master:
+        condition: service_healthy
+      namenode:
+        condition: service_healthy
+    ports:
+      - "8888:8888"                        # JupyterLab
+      - "4040:4040"                        # Spark application UI
+    volumes:
+      - ./nbs:/opt/work/nbs                # notebooks
+      - ./data:/opt/work/data              # raw data (POWER is downloaded here)
+      - ./scripts:/opt/work/scripts:ro     # download_power.py
+      - ./events:/tmp/spark-events         # Spark event logs
+    # Start JupyterLab
+    #   --ip=0.0.0.0 : accept outside connections   --allow-root : image runs as root
+    #   --no-browser : do not open a browser        --ServerApp.token='' : no password
+    #   --notebook-dir : folder shown in JupyterLab
+    # No password: allow port 8888 only from your own IP in the firewall
+    command: jupyter lab --ip=0.0.0.0 --port=8888 --allow-root --no-browser --ServerApp.token='' --notebook-dir=/opt/work/nbs
