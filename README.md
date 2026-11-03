@@ -118,6 +118,31 @@ flowchart LR
 
 The full code, outputs and plots are in the executed notebooks: [data ingestion](nbs/01_data_ingestion.ipynb) and [analysis](nbs/02_bushfire_analysis.ipynb).
 
+## How I deployed it on Google Cloud
+
+I developed and tested the stack locally first, then moved to Google Cloud because full runs needed more memory than my laptop could give Docker. The same `docker-compose.yml` runs in both places, with no changes.
+
+| Resource | What I used |
+|---|---|
+| Compute | Compute Engine VM, `e2-standard-4` (4 vCPU, 16 GB) |
+| Region | `australia-southeast1` (Sydney) |
+| Operating system and disk | Ubuntu 22.04, 50 GB balanced disk |
+| Network access | VPC firewall rule on network tag `bushfire`: TCP 8080, 8888, 9870 and 4040, from my own IP only (`/32`) |
+| Estimated cost | About US$18 for 60 hours; about US$146 per month if left running |
+
+**The steps I followed:**
+
+1. **Created the VM** in the Cloud Console and gave it the `bushfire` network tag.
+2. **Created the firewall rule,** limited to my IP because JupyterLab has no password and HDFS permissions are off.
+3. **Installed Docker** over SSH, using Docker's official install script.
+4. **Uploaded the project and data** through the SSH window, then unzipped them on the VM.
+5. **Built and started the cluster** with `docker compose up -d --build`, and confirmed all 8 containers were healthy.
+6. **Ran both notebooks** in JupyterLab through the VM's external IP. The results in this repo come from that run.
+7. **Verified the cluster:** 3 live DataNodes and the stored data in HDFS, and both workers in the Spark UI.
+8. **Stopped the containers and the VM** when idle to limit cost. HDFS data stays in Docker volumes on the VM's disk.
+
+The exact settings and commands are in the [Google Cloud deployment guide](docs/deployment-gcp.md).
+
 ## Run it yourself
 
 **You need:** Docker with Docker Compose and about 16 GB of memory for Docker. A 7.4 GB allocation ran out of memory during testing.

@@ -1,6 +1,8 @@
 # Google Cloud deployment
 
-The same Docker Compose stack runs unchanged on one Compute Engine VM.
+The same Docker Compose stack runs unchanged on one Compute Engine VM. I deployed the project this way, and the results in this repo come from that run. Follow these steps to reproduce it.
+
+The one difference is step 4: I uploaded the project as a zip through the SSH window, while this guide clones the repository.
 
 > **Security:** JupyterLab has no password and HDFS permissions are off. Anyone who can reach port 8888 can run commands on the VM, so **never set the firewall source to `0.0.0.0/0`**. Allow only your own IP.
 
