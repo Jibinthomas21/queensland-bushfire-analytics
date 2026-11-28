@@ -203,9 +203,8 @@ docker compose ps
 
 ## About this project
 
-I built this as my individual project for INFS3208 (Cloud Computing) at The University of Queensland, in 2026.
+I built this as my project for INFS3208 (Cloud Computing) at The University of Queensland, in 2026.
 
-I chose the topic, requirements and data, ran and tested the system locally and on Google Cloud, and reviewed the results. Claude (Anthropic), through Claude Code, generated most of the implementation code and helped with troubleshooting and documentation.
 
 ## Acknowledgements
 
